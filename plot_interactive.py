@@ -96,16 +96,16 @@ with open(output_dir+"settings.json") as f:
     xlim = [0,json_settings["DOMAIN-SIZE"][0]]
     ylim = [0,json_settings["DOMAIN-SIZE"][1]]
     offset_y = 2*h
-    #water_height = json_settings["OCEAN-HEIGHT"]
-    #ylim[0] = 20
+    water_height = json_settings["OCEAN-HEIGHT"]
+    #jlim[0] = 20
 
-height = 600
+height = 400
 density = 918
 water_density = 1028
 floating_ratio = density/water_density
 water_ratio = 0.95
 
-water_height = (height *floating_ratio* water_ratio)
+#water_height = (height *floating_ratio* water_ratio)
 
 ice_height = 200
 
@@ -138,7 +138,7 @@ def get_plot(i,fname):
     ax = fig.add_subplot(111,aspect="equal")
     #df = full_data[i]
     patch_list=[]
-    patch = Rectangle(xy=(0,0) ,width=xlim[1], height=water_height,color="blue")
+    patch = Rectangle(xy=(0,0) ,width=xlim[1], height=water_height-offset_y,color="blue")
     patch_sea = [patch]
     ps = PatchCollection(patch_sea)
     ax.add_collection(ps)

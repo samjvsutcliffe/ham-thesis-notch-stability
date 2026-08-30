@@ -27,6 +27,7 @@ for i,out in enumerate(output_list):
     with open(chalk_dir+out) as f:
         js = json.load(f)
         height = float(js["HEIGHT"])
+        notch = float(js["NOTCH"])
         floatation = float(js["FLOATATION"])
         time = min(float(js["TIME"])/tau,100)
         stable = js["STABLE"]==True
@@ -35,10 +36,11 @@ for i,out in enumerate(output_list):
         lw=height*floatation*float_point
         #lw=round((lw)/h)*h
         x.append(height)
-        if plot_cliff:
-            y.append(height - lw)
-        else:
-            y.append(lw)
+        y.append(notch)
+        #if plot_cliff:
+        #    y.append(height - lw)
+        #else:
+        #    y.append(lw)
         t.append(time)
         data_stable.append(stable)
 

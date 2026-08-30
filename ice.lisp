@@ -30,11 +30,12 @@
     (declare (double-float E ps-vm angle pressure))
     (progn
       (let* ((ps-y (sqrt (* E (expt ps-vm 2))))
-             (stress (cl-mpm/constitutive:linear-elastic-mat strain de))
+             ;(stress (cl-mpm/constitutive:linear-elastic-mat strain de))
              (stress-pressure
                (cl-mpm/fastmaths:fast-.+
-                stress
+                undamaged-stress
                 (cl-mpm/utils:voigt-eye (*
+                                         *alpha*
                                          j
                                          (/ (- pressure) 3)
                                          )))))
@@ -43,8 +44,9 @@
                (+
                 (if pd-inc ps-y 0d0)
                 ;(cl-mpm/damage::tensile-energy-norm strain e de)
-                (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress-pressure angle)
-                ;(cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress angle)
+                ;; (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress-pressure angle)
+                (cl-mpm/damage::criterion-mohr-coloumb-stress-tensile stress-pressure angle)
+                ;(cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress-pressure angle)
                 )))))))
 
 (let ((threads (parse-integer (if (uiop:getenv "OMP_NUM_THREADS") (uiop:getenv "OMP_NUM_THREADS") "16"))))
@@ -57,21 +59,69 @@
 (defparameter *cliff-height* (parse-float:parse-float (if (uiop:getenv "CLIFF_HEIGHT") (uiop:getenv "CLIFF_HEIGHT") "100")))
 (defparameter *floatation* (parse-float:parse-float (if (uiop:getenv "FLOATATION") (uiop:getenv "FLOATATION") "0.9")))
 (defparameter *notch-ratio* (parse-float:parse-float (if (uiop:getenv "NOTCH_RATIO") (uiop:getenv "NOTCH_RATIO") "1")))
+(defparameter *alpha* (let ((env (uiop:getenv "ALPHA")))) (if env (parse-float:parse-float env) 0d0))
 
 (format t "Running~%")
 
-(defparameter *top-dir* (merge-pathnames "/nobackup/rmvn14/thesis/notch-stability/"))
+(defparameter *top-dir* (merge-pathnames "/nobackup/rmvn14/thesis/notch-stability-alpha/"))
+;(defparameter *top-dir* (merge-pathnames "./data/"))
 
 
-(defparameter *angle* 40d0)
-(defparameter *angle-r* 10d0)
-(defparameter *delay-time* 1d5)
+(defmethod cl-mpm/dynamic-relaxation::convergence-check ((sim cl-mpm/dynamic-relaxation::mpm-sim-dr-ul))
+  (if (> (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim) 0d0)
+      (progn
+        (let ((v (cl-mpm/dynamic-relaxation::max-velocity-criteria sim (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))))
+          (format t "Max velocity ~E~%" v)
+          (when (> v 1d0)
+            (format t "Maximum velocity error~%")
+            (error (make-instance 'early-exit-condition
+                                  :stable nil))))
+        (let ((d (cl-mpm::reduce-over-global-mps-max
+                  sim
+                  (lambda (mp)
+                    (cl-mpm/fastmaths:mag
+                      (cl-mpm/particle::mp-displacement mp))))))
+          (format t  "Max disp: ~E~%" d)
+          (when (> d 1d0)
+            (format t  "Maximum global displacement reached ~E~%" d)
+            (error (make-instance 'early-exit-condition
+                                  :stable nil))))
+        (let ((y (cl-mpm::reduce-over-global-mps-max
+                  sim
+                  #'cl-mpm/particle::mp-damage-ybar)))
+          (when (> y 0d0)
+            (when (< y *tensile-strength*)
+              (defparameter *early-exit-flag* t)
+              (format t  "Maximum global value of y-bar is ~E - yield strength is ~E~%" y *tensile-strength*)
+              (error (make-instance 'early-exit-condition
+                                    :stable t)))))
+        
+        t)
+      t))
+(defmethod cl-mpm/dynamic-relaxation::damage-increment-criteria ((sim cl-mpm/dynamic-relaxation::mpm-sim-dr-ul))
+  (cl-mpm/dynamic-relaxation::damage-increment-criteria-mp sim)
+  ;(cl-mpm/dynamic-relaxation::compute-max-damage-energy-crit sim)
+  ;(cl-mpm/dynamic-relaxation::compute-max-damage-energy-crit-mp sim)
+  )
+
+(defparameter *angle* 38d0)
+(defparameter *angle-r* 20d0)
+(defparameter *angle-psi* 0d0)
+(defparameter *delay-time* 1d4)
 (defparameter *delay-exponent* 4d0)
-(defparameter *length-scaler* 2d0)
 (defparameter *enable-plastic-damage* nil)
 (defparameter *gf* 10000d0)
+(defparameter *ductility* 10d0)
+;(defparameter *tensile-strength* 0.1185d6)
+;; (defparameter *tensile-strength* 1d6)
+(defparameter *tensile-strength* 0.1d6)
+(defparameter *pd-oversize* 1d-3)
 
-(defparameter *penalty-epsilon-scale* 1d-1)
+(defparameter *length-scaler* 1.5d0)
+;(defparameter *length-scale* 10d0)
+(defparameter *length-scale* nil)
+
+(defparameter *penalty-epsilon-scale* 1d-2)
 
 (let ((stability-dir (merge-pathnames (format nil "./data-cliff-stability/"))))
   (ensure-directories-exist stability-dir)
@@ -86,22 +136,19 @@
         (format t "Problem ~f ~f~%" height flotation)
         (setup :refine *ref*
                :multigrid-refines 0
-               :friction 0.5d0
+               :friction 0d0
                :bench-length (float (* height *notch-ratio*) 0d0)
-               ;:bench-extra-cut (float (* height 0.1d0) 0d0)
-
                :ice-height height
                :mps mps
                :hydro-static nil
-               :cryo-static t
-               :aspect 4d0
+               :cryo-static nil
+               :elasto-static t
+               :aspect 6d0
                :slope 0.00d0
                :floatation-ratio flotation
                :use-penalty t 
                )
             (push (list :SCALAR "water-pressure" #'cl-mpm/particle::mp-pressure) (cl-mpm::sim-output-list *sim*))
-
-        (plot-domain)
 
         (setf (cl-mpm:sim-settings *sim*)
             (list :OCEAN-HEIGHT *water-height*
@@ -109,35 +156,49 @@
         (setf (cl-mpm/buoyancy::bc-viscous-damping *water-bc*) 0d0)
         (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) t)
         (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
-              ;; (cl-mpm::sim-ghost-factor *sim*) (* 1d9 1d-3)
-              (cl-mpm::sim-ghost-factor *sim*) nil
-              )
+              (cl-mpm::sim-ghost-factor *sim*) nil)
         (cl-mpm/setup::set-mass-filter *sim* 918d0 :proportion 1d-15)
-        (let ((res (cl-mpm/dynamic-relaxation::run-quasi-time
-                     *sim*
-                     :output-dir output-dir
-                     :dt 1d3
-                     :total-time 1d7
-                     ;; :steps 1000
-                     :damping-factor (float (sqrt 2d0) 0d0)
-                     :dt-scale 0.9d0
-                     :conv-criteria 1d-3
-                     :substeps 50
-                     :enable-damage t
-                     :enable-plastic t
-                     :max-damage-inc 10d0
-
-
-                     :min-adaptive-steps -12
-                     :max-adaptive-steps 12
-                     :adaption-constant 4
-                     :save-vtk-conv nil
-                     :save-vtk-dr nil
-                     :save-vtk-loadstep t
-                     ;:elastic-solver 'cl-mpm/dynamic-relaxation::mpm-sim-dr-ul
-                     :plotter (lambda (sim) (plot-domain))
-                     :post-conv-step (lambda (sim) (plot-domain)))))
-          (format t "Stability:~E ~E ~A   ~%" height flotation res)
-          (save-stabilty-data stability-dir *sim* res height flotation *notch-ratio*)
-          (cl-mpm/dynamic-relaxation::save-vtks *sim* output-dir 1)
-          )))))
+        (let* ((dt-0 1d1)
+               (dt-start 1d3)
+               (max-time 1d8)
+               (adaptive-constant 2)
+               (max-adaptive (round (log (/ dt-start dt-0) adaptive-constant))))
+          (let ((res nil) )
+                (handler-case 
+                          (setf res (cl-mpm/dynamic-relaxation::run-quasi-time
+                                     *sim*
+                                     :output-dir output-dir
+                                     :dt (* dt-0 (expt adaptive-constant max-adaptive))
+                                     :total-time max-time
+                                     :dt-scale 0.9d0
+                                     :conv-criteria 1d-3
+                                     :substeps (max 5 (* 1 (round (/ height (cl-mpm/mesh::mesh-resolution (cl-mpm:sim-mesh *sim*))) 1)))
+                                     :sub-conv-steps 10
+                                     :enable-damage t
+                                     :enable-plastic t
+                                     :min-adaptive-steps -20
+                                     :max-adaptive-steps max-adaptive
+                                     :adaption-constant adaptive-constant
+                                     :max-damage-inc 0.9d0
+                                     :max-plastic-inc nil
+                                     :max-deformation-gradient 4d0
+                                     :save-vtk-conv nil
+                                     :save-vtk-dr nil
+                                     :save-vtk-loadstep t
+                                     :elastic-solver 'cl-mpm/dynamic-relaxation::mpm-sim-dr-ul  
+                                     :plotter (lambda (sim) (plot-domain))
+                                     :post-conv-step 
+                                     (lambda (sim) 
+                                       (cl-mpm:iterate-over-mps 
+                                         (cl-mpm:sim-mps *sim*) 
+                                         (lambda (mp) 
+                                           (cl-mpm/fastmaths:fast-zero (cl-mpm/particle::mp-displacement mp))))) ))
+                        (early-exit-condition (c)
+                          (setf res (stable c))
+                          (setf (cl-mpm:sim-time *sim*) max-time)
+                          (format t "Early exit~%")))
+            (format t "Stability:~E ~E ~A   ~%" height flotation res)
+            (save-stabilty-data stability-dir *sim* res height flotation *notch-ratio*)
+            (save-stabilty-data output-dir *sim* res height flotation *notch-ratio*)  
+            (cl-mpm/dynamic-relaxation::save-vtks *sim* output-dir 0)
+            ))))))
