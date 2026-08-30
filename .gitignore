@@ -1,3 +1,5 @@
 worker 
 *.fasl
 slurm-*
+data/
+data-cliff-stability/

@@ -8,6 +8,22 @@
   (format t "~A ~%" (local-time:now))
   )
 
+
+(defparameter *angle* 38d0)
+(defparameter *angle-r* 20d0)
+(defparameter *angle-psi* 0d0)
+(defparameter *delay-time* 1d4)
+(defparameter *delay-exponent* 4d0)
+(defparameter *enable-plastic-damage* nil)
+(defparameter *gf* 10000d0)
+(defparameter *ductility* 10d0)
+(defparameter *tensile-strength* 0.3d6)
+(defparameter *pd-oversize* 1d-3)
+
+(defparameter *length-scaler* 1.5d0)
+(defparameter *length-scale* nil)
+(defparameter *biot-coefficent* 1d0)
+
 (defmethod cl-mpm/damage::damage-model-calculate-y ((mp cl-mpm/particle::particle-ice-brittle) dt)
   (with-accessors ((undamaged-stress cl-mpm/particle::mp-undamaged-stress)
                    (y cl-mpm/particle::mp-damage-y-local)
@@ -82,7 +98,7 @@
                     (cl-mpm/fastmaths:mag
                       (cl-mpm/particle::mp-displacement mp))))))
           (format t  "Max disp: ~E~%" d)
-          (when (> d 2d0)
+          (when (> d 5d0)
             (format t  "Maximum global displacement reached ~E~%" d)
             (error (make-instance 'early-exit-condition
                                   :stable nil))))
@@ -102,23 +118,6 @@
   ;(cl-mpm/dynamic-relaxation::compute-max-damage-energy-crit sim)
   ;(cl-mpm/dynamic-relaxation::compute-max-damage-energy-crit-mp sim)
   )
-
-(defparameter *angle* 38d0)
-(defparameter *angle-r* 20d0)
-(defparameter *angle-psi* 0d0)
-(defparameter *delay-time* 1d4)
-(defparameter *delay-exponent* 4d0)
-(defparameter *enable-plastic-damage* nil)
-(defparameter *gf* 10000d0)
-(defparameter *ductility* 10d0)
-;(defparameter *tensile-strength* 0.1185d6)
-;; (defparameter *tensile-strength* 1d6)
-(defparameter *tensile-strength* 0.3d6)
-(defparameter *pd-oversize* 1d-3)
-
-(defparameter *length-scaler* 1.5d0)
-;(defparameter *length-scale* 10d0)
-(defparameter *length-scale* nil)
 
 (defparameter *penalty-epsilon-scale* 1d-2)
 
@@ -149,14 +148,14 @@
         (format t "Problem ~f ~f~%" height flotation)
         (setup :refine *ref*
                :multigrid-refines 0
-               :friction 0d0
+               :friction 0.2d0
                :bench-length (float (* height *notch-ratio*) 0d0)
                :ice-height height
                :mps mps
                :hydro-static nil
                :cryo-static nil
                :elasto-static t
-               :aspect 8d0
+               :aspect 4d0
                :slope 0.00d0
                :floatation-ratio flotation
                :use-penalty t)
