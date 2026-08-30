@@ -29,14 +29,17 @@ for i,out in enumerate(output_list):
         height = float(js["HEIGHT"])
         notch = float(js["NOTCH"])
         floatation = float(js["FLOATATION"])
+        alpha = float(js["ALPHA"])
         time = min(float(js["TIME"])/tau,100)
         stable = js["STABLE"]==True
 
         #lw = round((height*floatation)/h)*h
         lw=height*floatation*float_point
         #lw=round((lw)/h)*h
-        x.append(height)
-        y.append(notch)
+        y.append(height)
+        #x.append(height)
+        # y.append(notch)
+        x.append(alpha)
         #if plot_cliff:
         #    y.append(height - lw)
         #else:
@@ -59,12 +62,8 @@ plt.clim(cmin,cmax)
 dsf = data_stable==False
 plt.scatter(x[dsf],y[dsf],c=t[dsf],marker="x")
 plt.clim(cmin,cmax)
-plt.xlabel("Height (m)")
-#plt.ylabel("Water height (m)")
-if plot_cliff:
-    plt.ylabel("Cliff height (m)")
-else:
-    plt.ylabel("Water height (m)")
+plt.ylabel("Height (m)")
+plt.xlabel("Alpha paramater")
 plt.scatter([],[],label="Stable")
 plt.scatter([],[],marker="x",label="Unstable")
 plt.legend()
